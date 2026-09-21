@@ -1,50 +1,40 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect, useState } from "react";
+import { AppHeader } from "./components/AppHeader";
+import { Sidebar } from "./components/Sidebar";
+import { getCurrentPath, routes } from "./routes/routes";
+import "./styles/App.css";
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+  // Guarda la ruta seleccionada y controla el menú lateral en pantallas pequeñas.
+  const [currentPath, setCurrentPath] = useState(getCurrentPath);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  useEffect(() => {
+    // Si la aplicación inicia sin una ruta, muestra el mapa del salón por defecto.
+    if (!window.location.hash) window.history.replaceState(null, "", "#/salon");
+
+    // Actualiza la vista cuando el usuario navega desde el menú lateral.
+    const handleRouteChange = () => setCurrentPath(getCurrentPath());
+    window.addEventListener("hashchange", handleRouteChange);
+
+    // Elimina el evento cuando el componente deja de utilizarse.
+    return () => window.removeEventListener("hashchange", handleRouteChange);
+  }, []);
+
+  // Busca la configuración de la ruta actual y usa la primera como respaldo.
+  const activeRoute = routes.find((route) => route.path === currentPath) ?? routes[0];
+
+  // Obtiene el componente que corresponde a la opción activa del menú.
+  const ActivePage = activeRoute.component;
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+    <div className="app-shell">
+      <Sidebar currentPath={activeRoute.path} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <div className="app-workspace">
+        <AppHeader pageTitle={activeRoute.label} onOpenMenu={() => setIsSidebarOpen(true)} />
+        <main className="main-content"><ActivePage /></main>
       </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    </div>
   );
 }
 
