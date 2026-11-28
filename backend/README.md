@@ -4,10 +4,9 @@ API FastAPI conectada a PostgreSQL para autenticación por PIN y administración
 
 ## Inicio local
 
-1. Copiar `.env.example` como `.env` en la raíz del proyecto.
-2. Definir `POSTGRES_PASSWORD`, `JWT_SECRET`, `PIN_LOOKUP_SECRET` y `SETUP_SECRET` con valores privados e independientes. Los tres secretos de la API requieren al menos 32 caracteres; no tienen valores de respaldo.
-3. Ejecutar `docker compose up --build -d`.
-4. Comprobar `http://localhost:8000/health` y la documentación en `http://localhost:8000/docs`.
+1. Configurar el `.env` de la raíz según la sección de [primera ejecución](../README.md#primera-ejecución).
+2. Ejecutar `docker compose up --build -d` desde la raíz del proyecto.
+3. Comprobar `http://127.0.0.1:8000/health` y la documentación en `http://127.0.0.1:8000/docs`.
 
 La primera apertura del frontend solicitará la clave `SETUP_SECRET` y los datos del administrador inicial. Los datos de PostgreSQL se conservan en el volumen `restaurant_data`. Los puertos publicados escuchan solamente en loopback. Para LAN, utiliza la [guía de TLS y actualización](../docs/SECURITY_DEPLOYMENT.md).
 

@@ -41,6 +41,6 @@ Ejecutar `./scripts/test-security.ps1`, `npm run test:auth` y `npm run build`. E
 
 El código y las migraciones se entregan sin modificar el volumen de la instalación del usuario. Para desplegar, definir `SETUP_SECRET`, revisar duplicados y aplicar la actualización. El proxy TLS se entrega como configuración y documentación; certificados, DNS y firewall dependen de la red del restaurante. Argon2 iguala el trabajo criptográfico de las rutas de login, sin prometer tiempos de red idénticos. Sin confianza explícita en un proxy, las terminales detrás de él comparten contador por IP.
 
-## Código completo por archivo
+## Código y pruebas
 
-La [entrega de código](REMEDIATION_CODE.md) contiene las rutas absolutas y el contenido completo de cada archivo de implementación, configuración, migración y pruebas implicado, sin omitir funciones críticas. Se genera con `./scripts/export-security-delivery.ps1`. Los archivos del repositorio son la fuente editable; regenerar la entrega si se realizan cambios posteriores.
+La implementación se mantiene en [el backend](../backend/app/) y [el frontend](../src/). Los casos de verificación están en [las pruebas de remediación](../backend/tests/test_audit_remediations.py), [las pruebas de migración](../backend/tests/test_security_migration.py) y [las pruebas del cliente HTTP](../tests/frontend-auth.test.mjs).

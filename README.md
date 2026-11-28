@@ -12,8 +12,12 @@ Las skills de Codex, Astryx y las herramientas de verificación del frontend se 
 
 ## Primera ejecución
 
-1. Copia `.env.example` como `.env`.
-2. Define `POSTGRES_PASSWORD`, `JWT_SECRET`, `PIN_LOOKUP_SECRET` y `SETUP_SECRET` con valores privados, independientes y aleatorios (al menos 32 caracteres para los tres secretos de la API). El ejemplo deja las credenciales vacías intencionalmente. Para `tauri dev`, agrega explícitamente `http://localhost:1420,http://127.0.0.1:1420` a `CORS_ORIGINS`; conserva los orígenes Tauri.
+1. Usa el archivo `.env` de la raíz del proyecto. En una instalación nueva, créalo y define `POSTGRES_PASSWORD`, `JWT_SECRET`, `PIN_LOOKUP_SECRET` y `SETUP_SECRET` con valores privados, independientes y aleatorios. Los tres secretos de la API requieren al menos 32 caracteres.
+2. Para `tauri dev`, configura `CORS_ORIGINS` en `.env` con los orígenes de Tauri y Vite. Conserva los orígenes adicionales que ya uses.
+
+   ```env
+   CORS_ORIGINS=tauri://localhost,http://tauri.localhost,http://localhost:1420,http://127.0.0.1:1420
+   ```
 3. Inicia el servidor local:
 
    ```powershell
@@ -30,6 +34,8 @@ Las skills de Codex, Astryx y las herramientas de verificación del frontend se 
 6. En la primera apertura, introduce la clave de instalación `SETUP_SECRET` y registra al administrador inicial. Después podrás crear empleados desde **Administración → Empleados**. Nunca definas secretos del servidor en variables `VITE_*`.
 
 Los empleados utilizan un PIN personal de seis dígitos. Después de cuatro intentos fallidos, la terminal aplica bloqueos progresivos de 1, 5, 15 y 30 minutos.
+
+Los valores predeterminados de `POSTGRES_DB`, `POSTGRES_USER` y `ACCESS_TOKEN_MINUTES` son `restaurante_pos`, `restaurante` y `480`, respectivamente. El frontend usa `http://127.0.0.1:8000` si se omite `VITE_API_URL`.
 
 ## Uso desde otras terminales
 
