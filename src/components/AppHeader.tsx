@@ -1,4 +1,5 @@
 import { useEffect, useState, type Ref } from "react";
+import { BrandLogo } from "./BrandLogo";
 
 type AppHeaderProps = {
   onOpenMenu: () => void;
@@ -21,9 +22,17 @@ export function AppHeader({ onOpenMenu, pageTitle, isMenuOpen, menuButtonRef }: 
   return (
     <header className="app-header">
       <div className="header-title-area">
-        <button ref={menuButtonRef} className="menu-trigger" type="button" onClick={onOpenMenu} aria-expanded={isMenuOpen} aria-controls="pos-sidebar">
-          Menú
+        <button ref={menuButtonRef} className="menu-trigger" type="button" onClick={onOpenMenu}
+          aria-label="Menú" title="Abrir navegación" aria-expanded={isMenuOpen} aria-controls="pos-sidebar">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
         </button>
+        <div className="header-brand">
+          <BrandLogo />
+          <strong>Restaurante POS</strong>
+        </div>
         <span className="header-page">{pageTitle}</span>
       </div>
       <time className="date-time" dateTime={now.toISOString()}>

@@ -27,7 +27,7 @@ def test_upgrade_existing_employees_and_round_trip(db, engine):
         command.upgrade(config, "head")
         row = connection.execute(text("SELECT id, token_version FROM employees WHERE id=:id"), {"id": existing_id}).one()
         assert row.id == existing_id and row.token_version == 0
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0016"
 
 
 def test_duplicate_legacy_names_abort_migration_without_deleting_accounts(engine):
@@ -54,3 +54,21 @@ def test_duplicate_legacy_names_abort_migration_without_deleting_accounts(engine
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM employees"))
             command.upgrade(config_for(connection), "head")
+
+
+def test_upgrade_groups_legacy_product_categories_and_keeps_product_ids(engine):
+    water, juice, archived = [uuid.uuid4() for _ in range(3)]
+    with engine.begin() as connection:
+        config = config_for(connection)
+        command.downgrade(config, "0012")
+        connection.execute(text("""INSERT INTO menu_products (id, name, category, price_cents, deleted_at)
+            VALUES (:water, 'Agua', 'Bebidas', 1800, NULL), (:juice, 'Jugo', 'bebidas', 3000, NULL),
+                   (:archived, 'Agua', 'BEBIDAS', 1400, now())"""), {"water": water, "juice": juice, "archived": archived})
+        command.upgrade(config, "head")
+        category = connection.execute(text("SELECT id, name FROM menu_categories")).one()
+        assert category.name.lower() == "bebidas"
+        products = connection.execute(text("SELECT id, category_id, price_cents, deleted_at FROM menu_products")).all()
+        assert {row.id for row in products} == {water, juice, archived}
+        assert {row.category_id for row in products} == {category.id}
+        assert {row.id: row.price_cents for row in products} == {water: 1800, juice: 3000, archived: 1400}
+        assert [row.id for row in products if row.deleted_at is not None] == [archived]

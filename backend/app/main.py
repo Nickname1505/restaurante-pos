@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, dining, employees
+from app.api import auth, dining, employees, menu, orders
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -25,6 +25,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api")
 app.include_router(employees.router, prefix="/api")
 app.include_router(dining.router, prefix="/api")
+app.include_router(orders.router, prefix="/api")
+app.include_router(menu.router, prefix="/api")
 
 
 @app.exception_handler(RequestValidationError)

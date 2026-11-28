@@ -43,7 +43,6 @@ function App() {
 
     const handleRouteChange = (event: HashChangeEvent) => {
       const nextPath = getCurrentPath();
-      if (nextPath === currentPath) return;
       if (!confirmDiscard()) {
         window.history.replaceState(window.history.state, "", event.oldURL);
         return;
@@ -54,7 +53,7 @@ function App() {
 
     // Elimina el evento cuando el componente deja de utilizarse.
     return () => window.removeEventListener("hashchange", handleRouteChange);
-  }, [currentPath, confirmDiscard]);
+  }, [confirmDiscard]);
 
   const allowedRoutes = auth.employee ? routes.filter((route) => auth.canAccess(route.permission)) : [];
   const activeRoute = allowedRoutes.find((route) => route.path === currentPath) ?? allowedRoutes[0];

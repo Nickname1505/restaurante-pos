@@ -183,5 +183,6 @@ def test_salon_reads_active_tables_with_operational_permission(client, db):
     assert response.status_code == 200
     assert response.json() == [{
         "id": zone["id"], "name": "Terraza",
-        "tables": [{**{key: active[key] for key in ("id", "name", "capacity")}, "visit": None}],
+        "tables": [{**{key: active[key] for key in ("id", "name", "capacity")}, "visit": None,
+                    "ready_tickets": [], "sent_tickets": []}],
     }]

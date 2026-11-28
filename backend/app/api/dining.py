@@ -4,17 +4,19 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.dependencies import require_permission
 from app.core.audit import record_audit
 from app.db.session import get_db
 from app.models.dining import DiningTable, DiningVisit, DiningZone
 from app.models.employee import Employee
+from app.models.orders import OrderLine, OrderTicket
 from app.schemas.dining import (
     SalonTable, SalonZone, TableCreate, TableResponse, TableUpdate, VisitOpen, VisitResponse,
     ZoneName, ZoneResponse, ZoneSummary,
 )
+from app.schemas.orders import ReadyTicket, SalonTicket
 
 router = APIRouter(prefix="/dining", tags=["zonas y mesas"])
 configure_dining = require_permission("zonas_mesas")
@@ -83,11 +85,32 @@ def read_salon(
         .where(DiningZone.deleted_at.is_(None), DiningTable.is_active.is_(True), DiningTable.deleted_at.is_(None))
         .order_by(DiningZone.name, DiningTable.name)
     )
+    rows = db.execute(statement).all()
+    active_visits = {visit.id for _, _, visit in rows if visit is not None}
+    sent_by_visit: dict[uuid.UUID, list[SalonTicket]] = {}
+    if active_visits:
+        sent_orders = (
+            select(OrderTicket).options(selectinload(OrderTicket.lines))
+            .where(OrderTicket.visit_id.in_(active_visits), OrderTicket.sent_at.is_not(None))
+            .order_by(OrderTicket.sent_at, OrderTicket.id)
+        )
+        for ticket in db.scalars(sent_orders):
+            sent_by_visit.setdefault(ticket.visit_id, []).append(SalonTicket.model_validate(ticket))
+
     zones: dict[uuid.UUID, SalonZone] = {}
-    for zone, table, visit in db.execute(statement):
+    for zone, table, visit in rows:
         if zone.id not in zones:
             zones[zone.id] = SalonZone(id=zone.id, name=zone.name, tables=[])
-        zones[zone.id].tables.append(SalonTable(id=table.id, name=table.name, capacity=table.capacity, visit=visit))
+        sent = sent_by_visit.get(visit.id, []) if visit else []
+        ready = sorted(
+            (ReadyTicket(id=ticket.id, ready_at=ticket.status_at, lines=ticket.lines)
+             for ticket in sent if ticket.kitchen_status == "lista"),
+            key=lambda ticket: (ticket.ready_at, ticket.id),
+        )
+        zones[zone.id].tables.append(SalonTable(
+            id=table.id, name=table.name, capacity=table.capacity, visit=visit,
+            ready_tickets=ready, sent_tickets=sent,
+        ))
     return list(zones.values())
 
 
@@ -224,10 +247,23 @@ def release_table(
     actor: Employee = Depends(operate_salon),
 ) -> DiningVisit:
     _lock_table(db, table_id)
-    visit = db.get(DiningVisit, visit_id)
+    visit = db.get(DiningVisit, visit_id, with_for_update=True)
     if visit is None or visit.table_id != table_id:
         raise HTTPException(404, "Atención no encontrada")
     if visit.closed_at is None:
+        pending_line = db.scalar(select(OrderLine.id).join(OrderTicket, OrderTicket.id == OrderLine.ticket_id)
+                                 .where(OrderTicket.visit_id == visit.id, OrderTicket.sent_at.is_(None)).limit(1))
+        if pending_line is not None:
+            raise HTTPException(409, "Envía la comanda pendiente a cocina o quita sus partidas antes de liberar la mesa")
+        undelivered_ticket = db.scalar(
+            select(OrderTicket.id).where(
+                OrderTicket.visit_id == visit.id,
+                OrderTicket.sent_at.is_not(None),
+                OrderTicket.delivered_at.is_(None),
+            ).limit(1)
+        )
+        if undelivered_ticket is not None:
+            raise HTTPException(409, "Confirma todas las entregas antes de liberar la mesa")
         visit.closed_at = datetime.now(UTC)
         visit.closed_by = actor.name
         record_audit(db, "dining.table_released", f"dining/visits/{visit.id}",

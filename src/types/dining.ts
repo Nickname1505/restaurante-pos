@@ -1,3 +1,5 @@
+import type { ReadyTicket, SalonTicket } from "./orders";
+
 export type DiningTableSettings = {
   zone_id: string;
   name: string;
@@ -25,5 +27,9 @@ export type DiningVisit = {
 };
 
 export type VisitOpen = { visit_id: string; people: number };
-export type SalonTable = Pick<DiningTable, "id" | "name" | "capacity"> & { visit: DiningVisit | null };
+export type SalonTable = Pick<DiningTable, "id" | "name" | "capacity"> & {
+  visit: DiningVisit | null;
+  ready_tickets: ReadyTicket[];
+  sent_tickets?: SalonTicket[];
+};
 export type SalonZone = Omit<DiningZone, "tables"> & { tables: SalonTable[] };

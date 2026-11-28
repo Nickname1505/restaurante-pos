@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { TableOrders } from "../components/salon/TableOrders";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../services/api";
 import { diningService } from "../services/diningService";
 import type { SalonTable, SalonZone, VisitOpen } from "../types/dining";
+import type { SalonTicket } from "../types/orders";
 import "../styles/Salon.css";
 
 const byName = new Intl.Collator("es-MX", { numeric: true });
@@ -19,10 +21,11 @@ function TableStatus({ occupied }: { occupied: boolean }) {
   </span>;
 }
 
-function TableActions({ table, token, disabled, refresh }: {
+function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }: {
   table: SalonTable;
   token: string;
   disabled: boolean;
+  hasUndeliveredTickets: boolean;
   refresh: () => void;
 }) {
   const [people, setPeople] = useState("1");
@@ -30,6 +33,10 @@ function TableActions({ table, token, disabled, refresh }: {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const { visit } = table;
+
+  useEffect(() => {
+    if (hasUndeliveredTickets) setError("");
+  }, [hasUndeliveredTickets]);
 
   async function save(opening: VisitOpen | null) {
     setError("");
@@ -56,16 +63,24 @@ function TableActions({ table, token, disabled, refresh }: {
   }
 
   function release() {
-    if (disabled || isSaving || !window.confirm(`¿Liberar ${table.name}? Se cerrará la atención actual.`)) return;
+    if (disabled || isSaving || hasUndeliveredTickets) return;
+    if (!window.confirm(`¿Liberar ${table.name}? Se cerrará la atención actual.`)) return;
     void save(null);
   }
 
   return (
     <div className="salon-action">
       {visit ? (
-        <button className="salon-button" type="button" onClick={release} disabled={disabled || isSaving}>
-          {isSaving ? "Liberando…" : "Liberar mesa"}
-        </button>
+        <>
+          <button className="salon-button" type="button" onClick={release} disabled={disabled || isSaving}
+            aria-disabled={hasUndeliveredTickets || undefined}
+            aria-describedby={hasUndeliveredTickets ? "salon-release-message" : undefined}>
+            {isSaving ? "Liberando…" : "Liberar mesa"}
+          </button>
+          <p id="salon-release-message" className="salon-release-message salon-muted" role="status">
+            {hasUndeliveredTickets ? "Confirma todas las entregas antes de liberar la mesa." : ""}
+          </p>
+        </>
       ) : (
         <form onSubmit={open}>
           <label>
@@ -78,7 +93,7 @@ function TableActions({ table, token, disabled, refresh }: {
           </button>
         </form>
       )}
-      {error && <p className="salon-action-error" role="alert">{error}</p>}
+      {error && !hasUndeliveredTickets && <p className="salon-action-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -126,6 +141,9 @@ export function SalonPage() {
 
   const selectedZone = zones?.find((zone) => zone.tables.some((table) => table.id === selectedId)) ?? zones?.[0];
   const selectedTable = selectedZone?.tables.find((table) => table.id === selectedId) ?? selectedZone?.tables[0];
+  const selectedTickets: SalonTicket[] = selectedTable?.sent_tickets ?? selectedTable?.ready_tickets?.map((ticket) => ({
+    id: ticket.id, kitchen_status: "lista", status_at: ticket.ready_at, lines: ticket.lines,
+  })) ?? [];
 
   return (
     <section className="salon-page" aria-labelledby="salon-title">
@@ -160,12 +178,16 @@ export function SalonPage() {
                 <div className="salon-tables">
                   {zone.tables.map((table) => {
                     const isSelected = selectedTable.id === table.id;
+                    const readyCount = table.ready_tickets?.length ?? 0;
                     return (
                       <div className="salon-table-choice" key={table.id}>
                         <button className="salon-table" type="button" data-state={table.visit ? "occupied" : "free"} aria-pressed={isSelected} onClick={() => setSelectedId(table.id)}>
                           <strong>{table.name}</strong>
                           <TableStatus occupied={Boolean(table.visit)} />
                           <span className="salon-muted">{formatCapacity(table.capacity)}</span>
+                          {readyCount > 0 && <span className="salon-ready-badge">
+                            {readyCount === 1 ? "1 comanda lista" : `${readyCount} comandas listas`}
+                          </span>}
                         </button>
                         {isSelected && (
                           <button className="salon-button salon-detail-trigger" type="button"
@@ -195,8 +217,15 @@ export function SalonPage() {
                 </>}
               </dl>
             </div>
+            {token && selectedTable.visit && <TableOrders key={selectedTable.visit.id} token={token}
+              tickets={selectedTickets} disabled={isLoading || Boolean(readError)} refresh={requestRefresh} />}
+            {selectedTable.visit && canAccess("pedidos_comandas") && !readError && (
+              <a className="salon-button salon-primary" href={`#/pedidos?visita=${selectedTable.visit.id}`}>Ver comanda</a>
+            )}
             {token && <TableActions key={selectedTable.id + (selectedTable.visit?.id ?? "")} table={selectedTable}
-              token={token} disabled={isLoading || Boolean(readError)} refresh={requestRefresh} />}
+              token={token} disabled={isLoading || Boolean(readError)}
+              hasUndeliveredTickets={selectedTickets.some((ticket) => ticket.kitchen_status !== "entregada")}
+              refresh={requestRefresh} />}
           </aside>
         </div>
       )}
