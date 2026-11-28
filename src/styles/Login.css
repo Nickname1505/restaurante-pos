@@ -1,0 +1,187 @@
+.login-screen {
+  --pin-key-size: 3.625rem;
+  --pin-key-surface: #f3eef0;
+  --pin-dot-border: var(--pos-control-border);
+  --login-subdued: var(--pos-muted);
+  --login-online: #087849;
+
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: 1rem;
+  background: var(--pos-background);
+  color: var(--pos-text);
+}
+
+.login-layout {
+  display: grid;
+  justify-items: center;
+  gap: 1.125rem;
+  inline-size: min(100%, 22rem);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.login-brand .brand-logo { --brand-logo-size: 3.875rem; }
+.login-brand strong, .login-brand small { display: block; }
+.login-brand strong { font-size: 1.375rem; line-height: 1.15; }
+.login-brand small {
+  margin-block-start: 0.2rem;
+  color: var(--pos-logo-color, var(--pos-primary));
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.pin-card {
+  inline-size: 100%;
+  padding: 1.5rem 1.25rem 1.25rem;
+  border: 1px solid var(--pos-border);
+  border-radius: 1.125rem;
+  background: var(--pos-surface);
+  text-align: center;
+}
+
+.pin-card h1 { margin: 0; font-size: 1.625rem; line-height: 1.2; }
+.pin-card #pin-instructions { margin: 0.375rem 0 0; color: var(--pos-muted); font-size: 0.9375rem; }
+.session-notice {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--pos-active);
+  color: var(--pos-text);
+  font-size: 0.875rem;
+}
+.pin-entry {
+  position: relative;
+  inline-size: fit-content;
+  margin: 0.875rem auto;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.pin-entry:focus-within { outline: 2px solid var(--pos-primary); outline-offset: 2px; }
+.pin-entry input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+}
+
+.pin-dots { display: flex; gap: 0.625rem; }
+.pin-dots span {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 1px solid var(--pin-dot-border);
+  border-radius: 50%;
+}
+
+.pin-dots .is-filled { border-color: var(--pos-primary); background: var(--pos-primary); }
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, var(--pin-key-size));
+  justify-content: center;
+  gap: 0.625rem 1.25rem;
+}
+
+.pin-keypad button {
+  display: grid;
+  place-items: center;
+  inline-size: var(--pin-key-size);
+  min-block-size: var(--pin-key-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pos-muted);
+  cursor: pointer;
+}
+
+.pin-keypad .pin-digit {
+  border-color: var(--pos-border);
+  background: var(--pin-key-surface);
+  color: var(--pos-text);
+  font-size: 1.3125rem;
+  font-weight: 600;
+}
+
+.pin-digit:not(:disabled):is(:hover, :active) {
+  border-color: var(--pos-primary);
+  background: var(--pos-active);
+  box-shadow: 0 0 0.65rem color-mix(in srgb, var(--pos-primary) 25%, transparent);
+}
+
+.pin-keypad .pin-key-action { font-size: 0.8125rem; font-weight: 600; }
+.pin-keypad .pin-key-action[aria-label] { font-size: 1.25rem; }
+.pin-key-action:not(:disabled):hover { color: var(--pos-primary); }
+.pin-keypad button:disabled { cursor: not-allowed; }
+
+.pin-status { margin: 0.625rem 0 0; color: var(--pos-muted); font-size: 0.875rem; }
+.pin-card .pin-error { margin: 0.75rem 0 0; }
+.pin-card :is(.pin-status, .pin-error):empty { margin: 0; padding: 0; border: 0; }
+.pin-card .auth-help { color: var(--login-help, var(--login-subdued)); font-size: 0.78125rem; }
+
+.login-footer { text-align: center; }
+.login-server {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--pos-muted);
+  font-size: 0.875rem;
+}
+
+.login-server span {
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--login-online);
+}
+
+.login-server[data-online="false"] span { background: var(--pos-danger); }
+.login-footer small { display: block; margin-block-start: 0.25rem; color: var(--login-subdued); font-size: 0.75rem; }
+.login-retry {
+  min-block-size: 44px;
+  margin-block-start: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--pos-control-border);
+  border-radius: 0.5rem;
+  background: var(--pos-surface);
+  color: var(--pos-text);
+  cursor: pointer;
+}
+.login-retry:hover { background: var(--pos-active); }
+
+@media (prefers-color-scheme: dark) {
+  .login-screen {
+    --pin-key-surface: #2e282c;
+    --pin-dot-border: #756970;
+    --login-help: #90858b;
+    --login-subdued: #8a7f85;
+    --login-online: #4ade9f;
+  }
+}
+
+@media (forced-colors: active) {
+  .pin-dots .is-filled {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+    border-color: CanvasText;
+  }
+}
+
+@media (max-height: 42.5rem) {
+  .login-screen { --pin-key-size: 3rem; }
+  .login-layout { gap: 0.75rem; }
+  .login-brand .brand-logo { --brand-logo-size: 3rem; }
+  .pin-card { padding-block: 1rem; }
+  .pin-entry { margin-block: 0.625rem; }
+  .pin-keypad { row-gap: 0.5rem; }
+}

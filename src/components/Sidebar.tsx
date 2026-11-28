@@ -1,9 +1,17 @@
+import { useEffect, useRef } from "react";
+import { BrandLogo } from "./BrandLogo";
 import { routeGroups } from "../routes/routes";
+import type { Employee, Permission } from "../types/auth";
+import { roleLabels } from "../types/auth";
 
 type SidebarProps = {
   currentPath: string;
   isOpen: boolean;
   onClose: () => void;
+  employee: Employee;
+  canAccess: (permission: Permission) => boolean;
+  onNavigate: () => boolean;
+  onLogout: () => void;
 };
 
 const iconPaths: Record<string, string> = {
@@ -27,6 +35,7 @@ const iconPaths: Record<string, string> = {
 };
 
 function MenuIcon({ name }: { name: string }) {
+  // Dibuja el icono correspondiente sin depender de una librería externa.
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24">
       <path d={iconPaths[name]} />
@@ -34,58 +43,78 @@ function MenuIcon({ name }: { name: string }) {
   );
 }
 
-export function Sidebar({ currentPath, isOpen, onClose }: SidebarProps) {
+export function Sidebar({ currentPath, isOpen, onClose, employee, canAccess, onNavigate, onLogout }: SidebarProps) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const employeeInitials = employee.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
+  useEffect(() => {
+    if (isOpen) closeButton.current?.focus();
+  }, [isOpen]);
+
   return (
     <>
-      <button className={`sidebar-overlay ${isOpen ? "is-visible" : ""}`} onClick={onClose} aria-label="Cerrar menú" />
-      <aside className={`sidebar ${isOpen ? "is-open" : ""}`}>
+      {isOpen && <button className="sidebar-overlay" type="button" onClick={onClose} aria-hidden="true" tabIndex={-1} />}
+      <aside
+        id="pos-sidebar"
+        className={isOpen ? "sidebar is-open" : "sidebar"}
+        role={isOpen ? "dialog" : undefined}
+        aria-modal={isOpen || undefined}
+        aria-label={isOpen ? "Menú de navegación" : undefined}
+        onKeyDown={(event) => {
+          if (isOpen && event.key === "Escape") onClose();
+        }}
+      >
         <div className="sidebar-brand">
-          <div className="sidebar-logo"><img src="/logo.jpg" alt="" /></div>
-          <div><strong>Restaurante</strong><span>Manager POS</span></div>
-          <button className="sidebar-close" onClick={onClose} type="button" aria-label="Cerrar menú">×</button>
-        </div>
-
-        <div className="admin-profile">
-          <span className="admin-avatar">MR</span>
-          <div><strong>Mario Ramírez</strong><span>Administrador General</span></div>
-          <span className="profile-chevron">⌄</span>
-        </div>
-
-        <button className="branch-selector" type="button">
-          <span className="branch-icon">⌂</span>
-          <span><small>Sucursal activa</small><strong>Sucursal Centro</strong></span>
-          <span>⌄</span>
-        </button>
-
-        <div className="system-status">
-          <div><span className="connection-dot is-online" /><span>Servidor local</span><strong>Conectado</strong></div>
-          <div><span className="connection-dot is-syncing" /><span>Sincronización</span><strong>Al día</strong></div>
-          <div className="shift-summary"><span>Caja abierta</span><strong>$2,500.00</strong><small>Fondo inicial · Turno actual</small></div>
+          <BrandLogo />
+          <strong>Restaurante POS</strong>
+          <button ref={closeButton} className="sidebar-close" onClick={onClose} type="button" aria-label="Cerrar menú">×</button>
         </div>
 
         <nav className="sidebar-nav" aria-label="Navegación principal">
-          {routeGroups.map((group) => (
-            <div className="nav-group" key={group.title}>
-              <span className="nav-group-title">{group.title}</span>
-              {group.routes.map((route) => (
-                <a
-                  className={`nav-item ${currentPath === route.path ? "is-active" : ""}`}
-                  href={`#${route.path}`}
-                  key={route.path}
-                  onClick={onClose}
-                >
-                  <MenuIcon name={route.icon} />
-                  <span>{route.label}</span>
-                </a>
-              ))}
-            </div>
-          ))}
+          {routeGroups.map((group) => {
+            const availableRoutes = group.routes.filter((route) => canAccess(route.permission));
+            if (availableRoutes.length === 0) return null;
+
+            const links = availableRoutes.map((route) => (
+              <a
+                className="nav-item"
+                href={"#" + route.path}
+                key={route.path}
+                aria-current={currentPath === route.path ? "page" : undefined}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  if (currentPath !== route.path && !onNavigate()) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (isOpen) onClose();
+                }}
+              >
+                <MenuIcon name={route.icon} />
+                <span>{route.label}</span>
+              </a>
+            ));
+
+            if (group.title === "Operación") {
+              return <div className="nav-group" key={group.title}><span className="nav-group-title">{group.title}</span>{links}</div>;
+            }
+
+            const isCurrent = availableRoutes.some((route) => route.path === currentPath);
+            return (
+              <details className="nav-group" key={group.title} open={isCurrent || undefined}>
+                <summary className="nav-group-title">{group.title}</summary>
+                {links}
+              </details>
+            );
+          })}
         </nav>
 
         <div className="sidebar-footer">
-          <button className="lock-button" type="button"><span>⌁</span> Cambiar usuario / Bloquear</button>
-          <button className="signout-button" type="button">Cerrar turno administrativo</button>
-          <span className="app-version">Local-First POS · v0.1.0</span>
+          <div className="admin-profile">
+            <span className="admin-avatar" aria-hidden="true">{employeeInitials}</span>
+            <div><strong>{employee.name}</strong><small>{roleLabels[employee.role]}</small></div>
+          </div>
+          <button className="signout-button" type="button" onClick={onLogout}>Cerrar sesión</button>
         </div>
       </aside>
     </>

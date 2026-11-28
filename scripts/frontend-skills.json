@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "skills": [
+    {
+      "name": "design-taste-frontend",
+      "repo": "Leonxlnx/taste-skill",
+      "path": "skills/taste-skill",
+      "ref": "f6b76575f949707b4e3c37cd86cb44b0b98643e8"
+    },
+    {
+      "name": "frontend-design",
+      "repo": "anthropics/skills",
+      "path": "skills/frontend-design",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+    },
+    {
+      "name": "modern-web-guidance",
+      "repo": "GoogleChrome/modern-web-guidance",
+      "path": "skills/modern-web-guidance",
+      "ref": "64a6d708f5a43f2cd3fde5d4d7db3905ba1bdf65"
+    },
+    {
+      "name": "web-design-guidelines",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/web-design-guidelines",
+      "ref": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+    },
+    {
+      "name": "unslop",
+      "repo": "heydamir/unslop",
+      "path": "skills/unslop",
+      "ref": "620163eedb3529d9cd23a3994ed8d287d06f760d"
+    },
+    {
+      "name": "playwright-cli",
+      "repo": "microsoft/playwright-cli",
+      "path": "skills/playwright-cli",
+      "ref": "99c4eb2566153f37fb104e5dbf894fb9c785e17d"
+    }
+  ]
+}
