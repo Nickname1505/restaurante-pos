@@ -11,6 +11,18 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.backups/
+backend/.venv/
+backend/**/__pycache__/
+backend/.pytest_cache/
+
+# Copias locales de skills; fuentes y revisiones en scripts/frontend-skills.json.
+.agents/skills/
+.playwright-cli/
+.taste-skill/
+playwright-report/
+test-results/
 
 # Editor directories and files
 .vscode/*

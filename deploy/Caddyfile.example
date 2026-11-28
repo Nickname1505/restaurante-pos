@@ -1,0 +1,6 @@
+# Ejecutar Caddy en el host que publica 127.0.0.1:8000.
+# POS_HOSTNAME debe resolver a la IP LAN del servidor.
+{$POS_HOSTNAME} {
+    tls internal
+    reverse_proxy 127.0.0.1:8000
+}

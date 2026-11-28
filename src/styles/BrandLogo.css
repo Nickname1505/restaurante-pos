@@ -1,0 +1,27 @@
+.brand-logo {
+  --brand-logo-image: url("/logo_vectorizado.svg");
+
+  display: block;
+  flex: none;
+  inline-size: var(--brand-logo-size, 2.25rem);
+  block-size: var(--brand-logo-size, 2.25rem);
+}
+
+.brand-logo:not(.brand-logo--two-tone) { background: var(--brand-logo-image) center / contain no-repeat; }
+.brand-logo--two-tone { fill: var(--pos-text); }
+.brand-logo-ring { fill: var(--pos-logo-color, var(--pos-primary)); }
+
+@supports (mask-image: url("")) {
+  .brand-logo:not(.brand-logo--two-tone) {
+    background: var(--pos-logo-color, var(--pos-primary));
+    mask: var(--brand-logo-image) center / contain no-repeat;
+  }
+
+  @media (forced-colors: active) {
+    .brand-logo:not(.brand-logo--two-tone) {
+      background-color: CanvasText;
+      forced-color-adjust: none;
+    }
+    .brand-logo--two-tone, .brand-logo-ring { fill: CanvasText; }
+  }
+}

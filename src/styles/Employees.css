@@ -1,0 +1,476 @@
+.employees-page {
+  --employees-ink: var(--pos-text);
+  --employees-muted: var(--pos-muted);
+  --employees-primary: var(--pos-primary);
+  --employees-primary-hover: var(--pos-primary-hover);
+  --employees-surface: var(--pos-surface);
+  --employees-tint: var(--pos-background);
+  --employees-selected: var(--pos-active);
+  --employees-line: var(--pos-border);
+  --employees-control: var(--pos-control-border);
+  --employees-coral: var(--pos-danger);
+  --employees-coral-tint: var(--pos-danger-surface);
+  --employees-paused: var(--pos-text);
+  --employees-paused-tint: var(--pos-attention-surface);
+
+  container: employee-page / inline-size;
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  color: var(--employees-ink);
+  font: 400 0.9375rem/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+.employees-page :is(button, select, input) {
+  font: inherit;
+}
+
+.employees-page :is(button, select, input, summary):focus-visible {
+  outline: 2px solid var(--employees-primary);
+  outline-offset: 3px;
+}
+
+.employees-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1.5rem;
+}
+
+.employees-heading h1 {
+  margin: 0;
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.employees-heading p {
+  margin: 0.375rem 0 0;
+  color: var(--employees-muted);
+}
+
+.employees-page :is(.primary-button, .secondary-button, .table-action, .status-select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--employees-control);
+  border-radius: 0.5rem;
+  background: var(--employees-surface);
+  color: var(--employees-ink);
+}
+
+.employees-page button:not(:disabled),
+.employees-page select:not(:disabled),
+.employee-status-guide summary {
+  cursor: pointer;
+}
+
+.employees-page .primary-button {
+  padding-inline: 1rem;
+  border-color: var(--employees-primary);
+  background: var(--employees-primary);
+  color: var(--pos-on-primary);
+  font-weight: 650;
+}
+
+.employees-page .primary-button:hover:not(:disabled) {
+  border-color: var(--employees-primary-hover);
+  background: var(--employees-primary-hover);
+}
+
+.employees-page :is(.secondary-button, .table-action):hover:not(:disabled) {
+  background: var(--employees-selected);
+}
+
+.employees-page .table-action.is-danger {
+  border-color: var(--employees-coral);
+  color: var(--employees-coral);
+}
+
+.employees-page .table-action.is-danger:hover:not(:disabled) {
+  background: var(--employees-coral-tint);
+}
+
+.employees-page :is(button, select, input):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.employee-panel {
+  border: 1px solid var(--employees-line);
+  border-radius: 0.75rem;
+  background: var(--employees-surface);
+}
+
+.employee-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 1rem clamp(1rem, 3cqi, 1.5rem);
+  border-block-end: 1px solid var(--employees-line);
+}
+
+.employee-panel__header h2 {
+  margin: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--employees-coral);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.employee-total,
+.employee-cell-label,
+.employee-identity small {
+  color: var(--employees-muted);
+  font-size: 0.875rem;
+}
+
+.employee-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+.employee-table :is(th, td) {
+  padding: 0.75rem clamp(0.625rem, 1.5cqi, 1rem);
+  text-align: start;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--employees-line);
+}
+
+.employee-table thead th {
+  background: var(--employees-tint);
+  color: var(--employees-muted);
+  font-weight: 650;
+}
+
+.employee-table tbody th {
+  font-weight: 600;
+}
+
+.employee-table tbody tr:hover {
+  background: var(--employees-tint);
+}
+
+.employee-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.employee-identity > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--employees-selected);
+  color: var(--employees-primary);
+  font-weight: 700;
+}
+
+.employee-identity > div {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+.employee-identity strong {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.employee-identity small,
+.permission-count,
+.employee-total {
+  font-variant-numeric: tabular-nums;
+}
+
+.employee-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--employees-tint);
+  color: var(--employees-muted);
+  font-weight: 600;
+}
+
+.employee-status i {
+  flex: 0 0 0.4375rem;
+  block-size: 0.4375rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.employee-status.status-activo {
+  background: var(--employees-selected);
+  color: var(--employees-primary);
+}
+
+.employee-status.status-activo i {
+  background: currentColor;
+}
+
+.employee-status.status-suspendido {
+  background: var(--employees-paused-tint);
+  color: var(--employees-paused);
+}
+
+.employee-status.status-suspendido i {
+  border-radius: 1px;
+}
+
+.employee-status.status-baja i {
+  block-size: 0;
+  border-block-end: 0;
+  border-radius: 0;
+}
+
+.employee-cell-label {
+  display: none;
+}
+
+.employee-actions,
+.employee-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.employee-actions {
+  min-inline-size: 9.75rem;
+}
+
+.employee-status-guide {
+  padding: 0.375rem clamp(1rem, 3cqi, 1.5rem);
+  color: var(--employees-muted);
+  font-size: 0.875rem;
+}
+
+.employee-status-guide summary {
+  padding: 0.75rem 0;
+}
+
+.employee-status-guide ul {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.employee-status-guide li + li {
+  margin-block-start: 0.375rem;
+}
+
+.employee-form {
+  padding: clamp(1rem, 3cqi, 1.5rem);
+}
+
+.form-section-title {
+  margin: 0 0 1rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block-end: 1.5rem;
+}
+
+.form-grid label {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+
+.form-grid :is(input, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--employees-control);
+  border-radius: 0.5rem;
+  background: var(--employees-surface);
+  color: var(--employees-ink);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.form-grid input::placeholder {
+  color: var(--employees-muted);
+}
+
+.form-grid small {
+  color: var(--employees-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.permissions-title {
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--employees-line);
+}
+
+.permission-groups {
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1.5rem;
+}
+
+.permission-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--employees-line);
+  border-radius: 0.625rem;
+}
+
+.permission-group legend {
+  padding-inline: 0.375rem;
+  font-weight: 650;
+}
+
+.permission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.25rem), 1fr));
+  gap: 0.5rem;
+}
+
+.permission-option {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--employees-line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.permission-option input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  accent-color: var(--employees-primary);
+}
+
+.permission-option.is-selected {
+  border-color: var(--employees-control);
+  background: var(--employees-selected);
+  color: var(--employees-primary);
+}
+
+.permission-option:has(input:disabled) {
+  cursor: default;
+}
+
+.employee-form-actions {
+  justify-content: flex-end;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--employees-line);
+}
+
+.page-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block-end: 1rem;
+  padding: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.625rem;
+}
+
+.page-message.is-success {
+  background: var(--employees-selected);
+  color: var(--employees-primary);
+}
+
+.page-message.is-error {
+  background: var(--employees-coral-tint);
+  color: var(--employees-coral);
+}
+
+.employees-loading,
+.employees-empty {
+  padding: 2rem 1rem;
+  color: var(--employees-muted);
+  text-align: center;
+}
+
+@container employee-page (max-width: 44rem) {
+  .employee-table,
+  .employee-table tbody {
+    display: block;
+  }
+
+  /* Keep the column headers available to assistive technology. */
+  .employee-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .employee-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
+    align-items: start;
+    gap: 0.625rem 0.75rem;
+    padding: 1rem;
+    border-block-end: 1px solid var(--employees-line);
+  }
+
+  .employee-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .employee-table tbody th,
+  .employee-action-cell {
+    grid-column: 1 / -1;
+  }
+
+  .employee-cell-label {
+    display: block;
+    margin-block-end: 0.25rem;
+  }
+
+  .employee-actions {
+    min-inline-size: 0;
+    padding-block-start: 0.375rem;
+  }
+}
+
+@container employee-page (max-width: 30rem) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .employees-page :is(button, select, input, summary):focus-visible {
+    outline-color: Highlight;
+  }
+}
