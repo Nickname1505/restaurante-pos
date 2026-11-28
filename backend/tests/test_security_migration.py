@@ -27,7 +27,7 @@ def test_upgrade_existing_employees_and_round_trip(db, engine):
         command.upgrade(config, "head")
         row = connection.execute(text("SELECT id, token_version FROM employees WHERE id=:id"), {"id": existing_id}).one()
         assert row.id == existing_id and row.token_version == 0
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0003"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007"
 
 
 def test_duplicate_legacy_names_abort_migration_without_deleting_accounts(engine):
