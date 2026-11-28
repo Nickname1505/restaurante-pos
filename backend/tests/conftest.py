@@ -52,7 +52,7 @@ def engine():
 @pytest.fixture(autouse=True)
 def clean_database(engine):
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE dining_visits, dining_tables, dining_zones, audit_logs, login_attempts, employees CASCADE"))
+        connection.execute(text("TRUNCATE TABLE menu_categories, menu_products, dining_visits, dining_tables, dining_zones, audit_logs, login_attempts, employees CASCADE"))
     yield
 
 

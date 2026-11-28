@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
 
+from app.schemas.orders import ReadyTicket, SalonTicket
+
 DiningName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Capacity = Annotated[int, Field(strict=True, ge=1, le=99)]
 
@@ -72,6 +74,8 @@ class SalonTable(BaseModel):
     name: str
     capacity: int
     visit: VisitResponse | None
+    ready_tickets: list[ReadyTicket]
+    sent_tickets: list[SalonTicket]
 
 
 class SalonZone(BaseModel):

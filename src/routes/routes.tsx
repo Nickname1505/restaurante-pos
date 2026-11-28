@@ -63,5 +63,5 @@ export const routes = routeGroups.flatMap((group) => group.routes);
 
 /** Lee la ruta hash actual y usa el salón como pantalla inicial. */
 export function getCurrentPath() {
-  return window.location.hash.replace(/^#/, "") || "/salon";
+  return window.location.hash.slice(1).split("?")[0] || "/salon";
 }
