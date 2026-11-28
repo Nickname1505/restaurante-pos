@@ -322,5 +322,5 @@ def test_cors_restricted_and_retry_after_exposed(client):
 
 
 def test_migration_has_required_constraints_and_tables(db):
-    assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0003"
+    assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007"
     assert db.execute(text("SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'uq_employees_name_ci'")).scalar_one() == 1

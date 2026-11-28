@@ -1,151 +1,205 @@
-import { useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "../context/AuthContext";
+import { ApiError } from "../services/api";
+import { diningService } from "../services/diningService";
+import type { SalonTable, SalonZone, VisitOpen } from "../types/dining";
 import "../styles/Salon.css";
 
-type OrderLine = { name: string; quantity: number; unitPrice: number };
-type SampleTable = { id: string; zone: "Interior" | "Terraza" } & (
-  | { state: "free"; seats: number }
-  | { state: "occupied" | "due"; people: number; minutes: number; server: string; order: OrderLine[] }
-);
+const byName = new Intl.Collator("es-MX", { numeric: true });
+const byTime = new Intl.DateTimeFormat("es-MX", { dateStyle: "short", timeStyle: "short" });
+const POLL_INTERVAL_MS = 5_000;
 
-// El salón operativo se conectará a datos reales cuando se desarrolle el módulo de mesas.
-const sampleTables: SampleTable[] = [
-  { id: "01", zone: "Interior", state: "free", seats: 2 },
-  {
-    id: "02", zone: "Interior", state: "occupied", people: 4, minutes: 28, server: "Luis",
-    order: [
-      { name: "Tacos de arrachera", quantity: 3, unitPrice: 150 },
-      { name: "Agua fresca", quantity: 2, unitPrice: 45 },
-    ],
-  },
-  {
-    id: "03", zone: "Interior", state: "occupied", people: 2, minutes: 14, server: "Ana",
-    order: [
-      { name: "Quesadillas", quantity: 2, unitPrice: 85 },
-      { name: "Limonada", quantity: 2, unitPrice: 45 },
-    ],
-  },
-  {
-    id: "04", zone: "Interior", state: "due", people: 3, minutes: 42, server: "Ana",
-    order: [
-      { name: "Enchiladas", quantity: 3, unitPrice: 145 },
-      { name: "Agua fresca", quantity: 2, unitPrice: 45 },
-      { name: "Flan", quantity: 1, unitPrice: 95 },
-    ],
-  },
-  { id: "05", zone: "Terraza", state: "free", seats: 4 },
-  {
-    id: "06", zone: "Terraza", state: "occupied", people: 2, minutes: 11, server: "Luis",
-    order: [{ name: "Tostadas", quantity: 2, unitPrice: 90 }],
-  },
-];
-
-const states = { free: "Libre", occupied: "Ocupada", due: "Por cobrar" };
-const zones = ["Interior", "Terraza"] as const;
-const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
-
-function TableStatus({ state }: { state: SampleTable["state"] }) {
-  return <span className="salon-status" data-state={state}><i aria-hidden="true" />{states[state]}</span>;
+function formatCapacity(capacity: number) {
+  return capacity === 1 ? "1 plaza" : `${capacity} plazas`;
 }
 
-function TableDetail({ table, detailRef }: { table: SampleTable; detailRef: Ref<HTMLElement> }) {
+function TableStatus({ occupied }: { occupied: boolean }) {
+  return <span className="salon-status" data-state={occupied ? "occupied" : "free"}>
+    <i aria-hidden="true" />{occupied ? "Ocupada" : "Libre"}
+  </span>;
+}
+
+function TableActions({ table, token, disabled, refresh }: {
+  table: SalonTable;
+  token: string;
+  disabled: boolean;
+  refresh: () => void;
+}) {
+  const [people, setPeople] = useState("1");
+  const [attempt, setAttempt] = useState<VisitOpen | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { visit } = table;
+
+  async function save(opening: VisitOpen | null) {
+    setError("");
+    setIsSaving(true);
+    try {
+      if (opening) await diningService.openTable(token, table.id, opening);
+      else if (visit) await diningService.releaseTable(token, table.id, visit.id);
+      setAttempt(null);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) setAttempt(null);
+      setError(cause instanceof Error ? cause.message : "No se pudo confirmar la operación.");
+    } finally {
+      refresh();
+      setIsSaving(false);
+    }
+  }
+
+  function open(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled || isSaving) return;
+    const opening = attempt ?? { visit_id: crypto.randomUUID(), people: Number(people) };
+    setAttempt(opening);
+    void save(opening);
+  }
+
+  function release() {
+    if (disabled || isSaving || !window.confirm(`¿Liberar ${table.name}? Se cerrará la atención actual.`)) return;
+    void save(null);
+  }
+
   return (
-    <aside ref={detailRef} id="salon-table-detail" className="salon-detail" aria-labelledby="salon-table-heading" tabIndex={-1}>
-      <div aria-live="polite">
-        <p className="salon-muted">{table.zone}</p>
-        <h2 id="salon-table-heading">Mesa {table.id}</h2>
-        <TableStatus state={table.state} />
-        <dl className="salon-facts">
-          {table.state === "free" ? (
-            <div><dt>Capacidad</dt><dd>{table.seats} plazas</dd></div>
-          ) : (
-            <>
-              <div><dt>Personas</dt><dd>{table.people}</dd></div>
-              <div><dt>Tiempo en mesa</dt><dd>{table.minutes} min</dd></div>
-              <div><dt>Atiende</dt><dd>{table.server}</dd></div>
-            </>
-          )}
-        </dl>
-        {table.state !== "free" && (
-          <div className="salon-total">
-            <span>Total</span>
-            <strong>{money.format(table.order.reduce((total, line) => total + line.quantity * line.unitPrice, 0))}</strong>
-          </div>
-        )}
-      </div>
-      {table.state !== "free" && (
-        <details className="salon-receipt" key={table.id}>
-          <summary>{table.state === "due" ? "Ver cuenta" : "Ver comanda"}</summary>
-          <ul aria-label="Consumo de ejemplo">
-            {table.order.map((line) => (
-              <li key={line.name}><span>{line.quantity} × {line.name}</span><span>{money.format(line.quantity * line.unitPrice)}</span></li>
-            ))}
-          </ul>
-        </details>
+    <div className="salon-action">
+      {visit ? (
+        <button className="salon-button" type="button" onClick={release} disabled={disabled || isSaving}>
+          {isSaving ? "Liberando…" : "Liberar mesa"}
+        </button>
+      ) : (
+        <form onSubmit={open}>
+          <label>
+            Personas
+            <input type="number" min={1} max={table.capacity} step={1} required value={people}
+              onChange={(event) => setPeople(event.target.value)} readOnly={Boolean(attempt)} disabled={disabled || isSaving} />
+          </label>
+          <button className="salon-button salon-primary" type="submit" disabled={disabled || isSaving}>
+            {isSaving ? "Abriendo…" : attempt ? "Reintentar apertura" : "Abrir mesa"}
+          </button>
+        </form>
       )}
-    </aside>
+      {error && <p className="salon-action-error" role="alert">{error}</p>}
+    </div>
   );
 }
 
 export function SalonPage() {
-  const [selectedTable, setSelectedTable] = useState(sampleTables[3]);
+  const { token, canAccess } = useAuth();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<"plan" | "list">("plan");
+  const [zones, setZones] = useState<SalonZone[] | null>(null);
+  const [readError, setReadError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
   const detailPanel = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function read(activeToken: string) {
+      try {
+        const result = await diningService.readSalon(activeToken, controller.signal);
+        if (controller.signal.aborted) return;
+        setZones(result.map((zone) => ({ ...zone, tables: [...zone.tables].sort((a, b) => byName.compare(a.name, b.name)) })));
+        setReadError("");
+      } catch (error) {
+        if (!controller.signal.aborted) setReadError(error instanceof Error ? error.message : "No se pudo cargar el salón.");
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+          timer = window.setTimeout(() => void read(activeToken), POLL_INTERVAL_MS);
+        }
+      }
+    }
+    void read(token);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [token, refresh]);
+
+  function requestRefresh() {
+    setIsLoading(true);
+    setRefresh((value) => value + 1);
+  }
+
+  const selectedZone = zones?.find((zone) => zone.tables.some((table) => table.id === selectedId)) ?? zones?.[0];
+  const selectedTable = selectedZone?.tables.find((table) => table.id === selectedId) ?? selectedZone?.tables[0];
 
   return (
     <section className="salon-page" aria-labelledby="salon-title">
       <div className="salon-heading">
-        <div>
-          <h1 id="salon-title">Salón</h1>
-          <p>Vista de ejemplo con mesas y cuentas simuladas</p>
-        </div>
-        <div className="salon-view" role="group" aria-label="Vista de mesas">
-          <button type="button" aria-pressed={view === "plan"} onClick={() => setView("plan")}>Plano</button>
-          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Lista</button>
+        <h1 id="salon-title">Salón</h1>
+        <div className="salon-tools">
+          {selectedTable && <div className="salon-view" role="group" aria-label="Vista de mesas">
+            <button type="button" aria-pressed={view === "plan"} onClick={() => setView("plan")}>Plano</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Lista</button>
+          </div>}
+          {zones && !readError && <button className="salon-button" type="button" disabled={isLoading} onClick={requestRefresh}>Actualizar</button>}
         </div>
       </div>
-      <div className="salon-workspace">
-        <div className="salon-zones" data-view={view}>
-          {zones.map((zone) => (
-            <section className="salon-zone" key={zone} aria-label={zone}>
-              <h2>{zone}</h2>
-              <div className="salon-tables">
-                {sampleTables.filter((table) => table.zone === zone).map((table) => {
-                  const isSelected = selectedTable.id === table.id;
-                  return (
-                    <div className="salon-table-choice" key={table.id}>
-                      <button
-                        className="salon-table"
-                        data-state={table.state}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => setSelectedTable(table)}
-                      >
-                        <strong>Mesa {table.id}</strong>
-                        <TableStatus state={table.state} />
-                        <span className="salon-muted">
-                          {table.state === "free" ? table.seats + " plazas" : table.people + " personas · " + table.minutes + " min"}
-                        </span>
-                      </button>
-                      {isSelected && (
-                        <button
-                          className="salon-detail-trigger"
-                          type="button"
-                          aria-label={`Ver detalle de mesa ${table.id}`}
-                          aria-controls="salon-table-detail"
-                          onClick={() => detailPanel.current?.focus()}
-                        >
-                          Ver detalle
+
+      {!zones && isLoading && <p role="status">Cargando el salón…</p>}
+      {readError && <div className="salon-feedback">
+        <p role="alert">{zones ? "No se pudo actualizar el salón. Se muestran los últimos datos disponibles. " : ""}{readError}</p>
+        <button className="salon-button" type="button" disabled={isLoading} onClick={requestRefresh}>Reintentar</button>
+      </div>}
+      {zones?.length === 0 && !readError && <div className="salon-zone">
+        <h2>No hay mesas activas</h2>
+        <p className="salon-muted">Configura una zona y sus mesas para empezar a operar.</p>
+        {canAccess("zonas_mesas") && <a href="#/salon/configuracion">Ir a Zonas y mesas</a>}
+      </div>}
+
+      {selectedZone && selectedTable && zones && (
+        <div className="salon-workspace">
+          <div className="salon-zones" data-view={view}>
+            {zones.map((zone) => (
+              <section className="salon-zone" key={zone.id} aria-label={zone.name}>
+                <h2>{zone.name}</h2>
+                <div className="salon-tables">
+                  {zone.tables.map((table) => {
+                    const isSelected = selectedTable.id === table.id;
+                    return (
+                      <div className="salon-table-choice" key={table.id}>
+                        <button className="salon-table" type="button" data-state={table.visit ? "occupied" : "free"} aria-pressed={isSelected} onClick={() => setSelectedId(table.id)}>
+                          <strong>{table.name}</strong>
+                          <TableStatus occupied={Boolean(table.visit)} />
+                          <span className="salon-muted">{formatCapacity(table.capacity)}</span>
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                        {isSelected && (
+                          <button className="salon-button salon-detail-trigger" type="button"
+                            aria-label={`Ver detalle de ${table.name}`} aria-controls="salon-table-detail"
+                            onClick={() => detailPanel.current?.focus()}>
+                            Ver detalle
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+          <aside ref={detailPanel} id="salon-table-detail" className="salon-detail" aria-labelledby="salon-table-heading" tabIndex={-1}>
+            <div aria-live="polite">
+              <p className="salon-muted">{selectedZone.name}</p>
+              <h2 id="salon-table-heading">{selectedTable.name}</h2>
+              <TableStatus occupied={Boolean(selectedTable.visit)} />
+              <dl className="salon-facts">
+                <div><dt>Capacidad</dt><dd>{formatCapacity(selectedTable.capacity)}</dd></div>
+                {selectedTable.visit && <>
+                  <div><dt>Personas</dt><dd>{selectedTable.visit.people}</dd></div>
+                  <div><dt>Apertura</dt><dd><time dateTime={selectedTable.visit.opened_at}>{byTime.format(new Date(selectedTable.visit.opened_at))}</time></dd></div>
+                  <div><dt>Abrió</dt><dd>{selectedTable.visit.opened_by}</dd></div>
+                </>}
+              </dl>
+            </div>
+            {token && <TableActions key={selectedTable.id + (selectedTable.visit?.id ?? "")} table={selectedTable}
+              token={token} disabled={isLoading || Boolean(readError)} refresh={requestRefresh} />}
+          </aside>
         </div>
-        <TableDetail table={selectedTable} detailRef={detailPanel} />
-      </div>
+      )}
     </section>
   );
 }
