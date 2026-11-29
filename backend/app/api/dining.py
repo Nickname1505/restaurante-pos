@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.models.dining import DiningTable, DiningVisit, DiningZone
 from app.models.employee import Employee
 from app.models.orders import OrderLine, OrderTicket
+from app.models.payment import TablePayment
 from app.schemas.dining import (
     SalonTable, SalonZone, TableCreate, TableResponse, TableUpdate, VisitOpen, VisitResponse,
     ZoneName, ZoneResponse, ZoneSummary,
@@ -21,6 +22,7 @@ from app.schemas.orders import ReadyTicket, SalonTicket
 router = APIRouter(prefix="/dining", tags=["zonas y mesas"])
 configure_dining = require_permission("zonas_mesas")
 operate_salon = require_permission("salon_mesas")
+release_salon_table = require_permission("salon_mesas", "caja_cobro")
 
 
 def _commit(db: Session) -> None:
@@ -79,14 +81,15 @@ def read_salon(
     db: Session = Depends(get_db), _: Employee = Depends(operate_salon),
 ) -> list[SalonZone]:
     statement = (
-        select(DiningZone, DiningTable, DiningVisit)
+        select(DiningZone, DiningTable, DiningVisit, TablePayment.visit_id.is_not(None).label("has_payment"))
         .join(DiningZone.tables)
         .outerjoin(DiningVisit, and_(DiningVisit.table_id == DiningTable.id, DiningVisit.closed_at.is_(None)))
+        .outerjoin(TablePayment, TablePayment.visit_id == DiningVisit.id)
         .where(DiningZone.deleted_at.is_(None), DiningTable.is_active.is_(True), DiningTable.deleted_at.is_(None))
         .order_by(DiningZone.name, DiningTable.name)
     )
     rows = db.execute(statement).all()
-    active_visits = {visit.id for _, _, visit in rows if visit is not None}
+    active_visits = {visit.id for _, _, visit, _ in rows if visit is not None}
     sent_by_visit: dict[uuid.UUID, list[SalonTicket]] = {}
     if active_visits:
         sent_orders = (
@@ -98,17 +101,17 @@ def read_salon(
             sent_by_visit.setdefault(ticket.visit_id, []).append(SalonTicket.model_validate(ticket))
 
     zones: dict[uuid.UUID, SalonZone] = {}
-    for zone, table, visit in rows:
+    for zone, table, visit, has_payment in rows:
         if zone.id not in zones:
             zones[zone.id] = SalonZone(id=zone.id, name=zone.name, tables=[])
         sent = sent_by_visit.get(visit.id, []) if visit else []
         ready = sorted(
-            (ReadyTicket(id=ticket.id, ready_at=ticket.status_at, lines=ticket.lines)
+            (ReadyTicket(id=ticket.id, ready_at=ticket.status_at, lines=[line for line in ticket.lines if not line.cancelled])
              for ticket in sent if ticket.kitchen_status == "lista"),
             key=lambda ticket: (ticket.ready_at, ticket.id),
         )
         zones[zone.id].tables.append(SalonTable(
-            id=table.id, name=table.name, capacity=table.capacity, visit=visit,
+            id=table.id, name=table.name, capacity=table.capacity, visit=visit, has_payment=has_payment,
             ready_tickets=ready, sent_tickets=sent,
         ))
     return list(zones.values())
@@ -244,7 +247,7 @@ def open_table(
 @router.post("/tables/{table_id}/visits/{visit_id}/release", response_model=VisitResponse)
 def release_table(
     table_id: uuid.UUID, visit_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
-    actor: Employee = Depends(operate_salon),
+    actor: Employee = Depends(release_salon_table),
 ) -> DiningVisit:
     _lock_table(db, table_id)
     visit = db.get(DiningVisit, visit_id, with_for_update=True)
@@ -260,10 +263,17 @@ def release_table(
                 OrderTicket.visit_id == visit.id,
                 OrderTicket.sent_at.is_not(None),
                 OrderTicket.delivered_at.is_(None),
+                OrderTicket.cancelled_at.is_(None),
             ).limit(1)
         )
         if undelivered_ticket is not None:
             raise HTTPException(409, "Confirma todas las entregas antes de liberar la mesa")
+        if db.get(TablePayment, visit.id) is None:
+            sent_ticket = db.scalar(select(OrderTicket.id).where(
+                OrderTicket.visit_id == visit.id, OrderTicket.sent_at.is_not(None), OrderTicket.cancelled_at.is_(None),
+            ).limit(1))
+            if sent_ticket is not None:
+                raise HTTPException(409, "Liquida la cuenta en Caja antes de liberar la mesa")
         visit.closed_at = datetime.now(UTC)
         visit.closed_by = actor.name
         record_audit(db, "dining.table_released", f"dining/visits/{visit.id}",

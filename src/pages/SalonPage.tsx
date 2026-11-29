@@ -21,11 +21,11 @@ function TableStatus({ occupied }: { occupied: boolean }) {
   </span>;
 }
 
-function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }: {
+function TableActions({ table, token, disabled, releaseBlock, refresh }: {
   table: SalonTable;
   token: string;
   disabled: boolean;
-  hasUndeliveredTickets: boolean;
+  releaseBlock: string;
   refresh: () => void;
 }) {
   const [people, setPeople] = useState("1");
@@ -35,8 +35,8 @@ function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }
   const { visit } = table;
 
   useEffect(() => {
-    if (hasUndeliveredTickets) setError("");
-  }, [hasUndeliveredTickets]);
+    if (releaseBlock) setError("");
+  }, [releaseBlock]);
 
   async function save(opening: VisitOpen | null) {
     setError("");
@@ -63,7 +63,7 @@ function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }
   }
 
   function release() {
-    if (disabled || isSaving || hasUndeliveredTickets) return;
+    if (disabled || isSaving || releaseBlock) return;
     if (!window.confirm(`¿Liberar ${table.name}? Se cerrará la atención actual.`)) return;
     void save(null);
   }
@@ -73,12 +73,12 @@ function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }
       {visit ? (
         <>
           <button className="salon-button" type="button" onClick={release} disabled={disabled || isSaving}
-            aria-disabled={hasUndeliveredTickets || undefined}
-            aria-describedby={hasUndeliveredTickets ? "salon-release-message" : undefined}>
+            aria-disabled={Boolean(releaseBlock) || undefined}
+            aria-describedby={releaseBlock ? "salon-release-message" : undefined}>
             {isSaving ? "Liberando…" : "Liberar mesa"}
           </button>
           <p id="salon-release-message" className="salon-release-message salon-muted" role="status">
-            {hasUndeliveredTickets ? "Confirma todas las entregas antes de liberar la mesa." : ""}
+            {releaseBlock}
           </p>
         </>
       ) : (
@@ -93,7 +93,7 @@ function TableActions({ table, token, disabled, hasUndeliveredTickets, refresh }
           </button>
         </form>
       )}
-      {error && !hasUndeliveredTickets && <p className="salon-action-error" role="alert">{error}</p>}
+      {error && !releaseBlock && <p className="salon-action-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -144,6 +144,16 @@ export function SalonPage() {
   const selectedTickets: SalonTicket[] = selectedTable?.sent_tickets ?? selectedTable?.ready_tickets?.map((ticket) => ({
     id: ticket.id, kitchen_status: "lista", status_at: ticket.ready_at, lines: ticket.lines,
   })) ?? [];
+  const activeTickets = selectedTickets.filter((ticket) => ticket.kitchen_status !== "cancelada");
+  const hasUndeliveredTickets = activeTickets.some((ticket) => ticket.kitchen_status !== "entregada");
+  const allTicketsDelivered = activeTickets.length > 0 && !hasUndeliveredTickets;
+  const canViewOrders = canAccess("pedidos_comandas");
+  const canViewBill = allTicketsDelivered && canAccess("caja_cobro");
+  const releaseBlock = hasUndeliveredTickets
+    ? "Confirma todas las entregas antes de liberar la mesa."
+    : allTicketsDelivered && !selectedTable?.has_payment
+      ? "Liquida la cuenta en Caja antes de liberar la mesa."
+      : "";
 
   return (
     <section className="salon-page" aria-labelledby="salon-title">
@@ -219,12 +229,15 @@ export function SalonPage() {
             </div>
             {token && selectedTable.visit && <TableOrders key={selectedTable.visit.id} token={token}
               tickets={selectedTickets} disabled={isLoading || Boolean(readError)} refresh={requestRefresh} />}
-            {selectedTable.visit && canAccess("pedidos_comandas") && !readError && (
-              <a className="salon-button salon-primary" href={`#/pedidos?visita=${selectedTable.visit.id}`}>Ver comanda</a>
+            {selectedTable.visit && !readError && (canViewOrders || canViewBill) && (
+              <div className="salon-table-links">
+                {canViewOrders && <a className="salon-button salon-primary" href={`#/pedidos?visita=${selectedTable.visit.id}`}>Ver comanda</a>}
+                {canViewBill && <a className="salon-button" href={`#/caja?visita=${selectedTable.visit.id}`}>Ver precuenta</a>}
+              </div>
             )}
             {token && <TableActions key={selectedTable.id + (selectedTable.visit?.id ?? "")} table={selectedTable}
               token={token} disabled={isLoading || Boolean(readError)}
-              hasUndeliveredTickets={selectedTickets.some((ticket) => ticket.kitchen_status !== "entregada")}
+              releaseBlock={releaseBlock}
               refresh={requestRefresh} />}
           </aside>
         </div>

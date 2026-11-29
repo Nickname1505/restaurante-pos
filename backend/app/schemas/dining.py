@@ -74,6 +74,7 @@ class SalonTable(BaseModel):
     name: str
     capacity: int
     visit: VisitResponse | None
+    has_payment: bool = False
     ready_tickets: list[ReadyTicket]
     sent_tickets: list[SalonTicket]
 

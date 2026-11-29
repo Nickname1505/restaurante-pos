@@ -39,6 +39,8 @@ export type Employee = {
   updated_at: string;
 };
 
+export type EmployeeDirectoryEntry = Employee & { pin_revision: number };
+
 /** Respuesta del login o de la configuración inicial. */
 export type AuthResponse = {
   access_token: string;
@@ -54,12 +56,12 @@ export type EmployeeCreateInput = {
   permissions: Permission[];
 };
 
-/** Datos editables; un PIN vacío significa que se conservará el actual. */
-export type EmployeeUpdateInput = {
-  name: string;
-  role: EmployeeRole;
+type EmployeeEditableFields = Pick<Employee, "name" | "role" | "status" | "permissions">;
+
+/** Cambios solicitados y valores previos de esos mismos campos. */
+export type EmployeeUpdateInput = Partial<EmployeeEditableFields> & {
   pin?: string;
-  permissions: Permission[];
+  expected: Partial<EmployeeEditableFields & Pick<EmployeeDirectoryEntry, "pin_revision">>;
 };
 
 /** Etiquetas que se muestran en formularios, tablas y perfil del sidebar. */

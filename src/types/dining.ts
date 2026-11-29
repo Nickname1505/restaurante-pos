@@ -29,6 +29,7 @@ export type DiningVisit = {
 export type VisitOpen = { visit_id: string; people: number };
 export type SalonTable = Pick<DiningTable, "id" | "name" | "capacity"> & {
   visit: DiningVisit | null;
+  has_payment?: boolean;
   ready_tickets: ReadyTicket[];
   sent_tickets?: SalonTicket[];
 };

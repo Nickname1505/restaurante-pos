@@ -33,6 +33,7 @@ def main() -> None:
 
         employee.pin_lookup = lookup
         employee.pin_hash = hash_pin(pin)
+        employee.pin_revision += 1
         employee.token_version += 1
         record_audit(db, "employee.pin_changed", f"employees/{employee.id}",
                      details={"source": "local_cli"})

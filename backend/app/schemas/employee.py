@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # Roles y estados válidos para la primera versión del sistema.
 Role = Literal["gerente", "cajero", "mesero", "cocina", "administrador"]
@@ -85,6 +85,18 @@ class InitialAdminCreate(PinMixin):
         return normalized
 
 
+class EmployeeEditSnapshot(BaseModel):
+    """Valores anteriores de los campos editados. El PIN se compara por versión."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=120)
+    role: Role | None = None
+    status: EmployeeStatus | None = None
+    permissions: list[str] | None = None
+    pin_revision: int | None = Field(default=None, ge=0, strict=True)
+
+
 class EmployeeUpdate(BaseModel):
     """Campos editables; los valores omitidos conservan su contenido actual."""
 
@@ -93,8 +105,9 @@ class EmployeeUpdate(BaseModel):
     pin: str | None = Field(default=None, min_length=6, max_length=6)
     status: EmployeeStatus | None = None
     permissions: list[str] | None = None
+    expected: EmployeeEditSnapshot | None = None
 
-    @field_validator("name", "role", "pin", "status", "permissions", mode="before")
+    @field_validator("name", "role", "pin", "status", "permissions", "expected", mode="before")
     @classmethod
     def reject_explicit_null(cls, value: object) -> object:
         if value is None:
@@ -131,6 +144,16 @@ class EmployeeUpdate(BaseModel):
             raise ValueError(f"Permisos desconocidos: {', '.join(sorted(invalid))}")
         return sorted(set(values))
 
+    @model_validator(mode="after")
+    def validate_expected_fields(self):
+        if self.expected is not None:
+            edited_fields = self.model_fields_set - {"expected"}
+            expected_fields = {"pin_revision" if field == "pin" else field for field in edited_fields}
+            snapshot = self.expected.model_dump(exclude_unset=True)
+            if snapshot.keys() != expected_fields or None in snapshot.values():
+                raise ValueError("Indica el valor anterior de cada campo editado; para el PIN envía su versión")
+        return self
+
 
 class EmployeeResponse(BaseModel):
     """Representación pública del empleado sin PIN ni datos de seguridad."""
@@ -144,3 +167,7 @@ class EmployeeResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EmployeeDirectoryEntry(EmployeeResponse):
+    pin_revision: int
