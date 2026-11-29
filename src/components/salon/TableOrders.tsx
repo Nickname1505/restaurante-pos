@@ -56,7 +56,8 @@ export function TableOrders({ token, tickets, disabled, refresh }: {
         </div>
         <ul className="salon-order-lines">
           {ticket.lines.map((line) => <li key={line.id}>
-            <strong>{line.quantity} × {line.product_name}</strong>
+            <strong className={line.cancelled ? "salon-cancelled-item" : undefined}>{line.quantity} × {line.product_name}</strong>
+            {line.cancelled && <p className="salon-muted">Partida cancelada</p>}
             {line.note && <p className="salon-muted salon-order-note">{line.note}</p>}
           </li>)}
         </ul>

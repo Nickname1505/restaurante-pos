@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func, true
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func, select, true
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -61,3 +61,16 @@ class DiningVisit(Base):
         CheckConstraint("(closed_at IS NULL) = (closed_by IS NULL)", name="ck_dining_visits_closure"),
         Index("uq_dining_visits_open_table", table_id, unique=True, postgresql_where=closed_at.is_(None)),
     )
+
+
+def select_visit_locations():
+    return (
+        select(DiningVisit.id, DiningTable.name.label("table_name"), DiningZone.name.label("zone_name"), DiningVisit.people)
+        .join(DiningTable, DiningTable.id == DiningVisit.table_id)
+        .join(DiningZone, DiningZone.id == DiningTable.zone_id)
+    )
+
+
+def select_open_visits():
+    return (select_visit_locations().where(DiningVisit.closed_at.is_(None))
+            .order_by(DiningZone.name, DiningTable.name, DiningVisit.id))

@@ -1,38 +1,76 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { EmployeeForm, type EmployeeFormValues } from "../components/employees/EmployeeForm";
 import { EmployeeList } from "../components/employees/EmployeeList";
 import { useAuth } from "../context/AuthContext";
 import { UnsavedChangesContext } from "../context/UnsavedChangesContext";
+import { ApiError } from "../services/api";
 import { employeeService } from "../services/employeeService";
-import type { Employee, EmployeeCreateInput, EmployeeStatus, EmployeeUpdateInput } from "../types/auth";
+import type { EmployeeCreateInput, EmployeeDirectoryEntry, EmployeeStatus, EmployeeUpdateInput } from "../types/auth";
 import "../styles/Employees.css";
+
+function getEmployeeChanges(employee: EmployeeDirectoryEntry, values: EmployeeFormValues): EmployeeUpdateInput {
+  const payload: EmployeeUpdateInput = { expected: {} };
+  const name = values.name.trim().replace(/\s+/g, " ");
+  if (name !== employee.name) {
+    payload.name = name;
+    payload.expected.name = employee.name;
+  }
+  if (values.role !== employee.role) {
+    payload.role = values.role;
+    payload.expected.role = employee.role;
+  }
+  if (values.permissions.length !== employee.permissions.length
+    || values.permissions.some((permission) => !employee.permissions.includes(permission))) {
+    payload.permissions = values.permissions;
+    payload.expected.permissions = employee.permissions;
+  }
+  if (values.pin) {
+    payload.pin = values.pin;
+    payload.expected.pin_revision = employee.pin_revision;
+  }
+  return payload;
+}
+
+function isEditConflict(error: unknown) {
+  return error instanceof ApiError && error.status === 409;
+}
 
 /** Administra altas, ediciones, estados, permisos y eliminación de empleados. */
 export function EmployeesPage() {
   const { employee: currentEmployee, token } = useAuth();
   const unsavedChanges = useContext(UnsavedChangesContext);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employees, setEmployees] = useState<EmployeeDirectoryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [editingEmployee, setEditingEmployee] = useState<EmployeeDirectoryEntry | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [busyEmployeeId, setBusyEmployeeId] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ type: "error" | "success" | "conflict"; text: string } | null>(null);
+  const conflictNotice = useRef<HTMLSpanElement>(null);
 
   /** Obtiene el directorio completo usando el JWT de la sesión. */
-  const loadEmployees = async () => {
-    if (!token) return;
+  const loadEmployees = async (afterConflict = false) => {
+    if (!token) return false;
     setIsLoading(true);
     try {
       setEmployees(await employeeService.list(token));
+      return true;
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "No se pudo cargar el personal" });
+      setMessage({
+        type: afterConflict ? "conflict" : "error",
+        text: afterConflict ? "No se pudo recargar el directorio. Intenta de nuevo."
+          : error instanceof Error ? error.message : "No se pudo cargar el personal",
+      });
+      return false;
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => { void loadEmployees(); }, [token]);
+  useEffect(() => {
+    if (message?.type === "conflict") conflictNotice.current?.focus();
+  }, [message]);
 
   /** Abre el formulario vacío para registrar una cuenta nueva. */
   const openCreateForm = () => {
@@ -42,7 +80,7 @@ export function EmployeesPage() {
   };
 
   /** Abre el formulario con los datos y permisos actuales del empleado. */
-  const openEditForm = (employee: Employee) => {
+  const openEditForm = (employee: EmployeeDirectoryEntry) => {
     setEditingEmployee(employee);
     setMessage(null);
     setIsFormOpen(true);
@@ -58,6 +96,14 @@ export function EmployeesPage() {
     if (unsavedChanges?.confirmDiscard() !== false) closeForm();
   };
 
+  const reloadAfterConflict = async () => {
+    if (isFormOpen && unsavedChanges?.confirmDiscard() === false) return;
+    if (await loadEmployees(true)) {
+      closeForm();
+      setMessage(null);
+    }
+  };
+
   /** Decide entre alta y edición; en una edición el PIN vacío conserva el actual. */
   const saveEmployee = async (values: EmployeeFormValues) => {
     if (!token) return;
@@ -65,12 +111,11 @@ export function EmployeesPage() {
     setMessage(null);
     try {
       if (editingEmployee) {
-        const payload: EmployeeUpdateInput = {
-          name: values.name,
-          role: values.role,
-          permissions: values.permissions,
-          ...(values.pin ? { pin: values.pin } : {}),
-        };
+        const payload = getEmployeeChanges(editingEmployee, values);
+        if (Object.keys(payload.expected).length === 0) {
+          closeForm();
+          return;
+        }
         const updated = await employeeService.update(token, editingEmployee.id, payload);
         setEmployees((current) => current.map((item) => item.id === updated.id ? updated : item).sort((a, b) => a.name.localeCompare(b.name)));
         setMessage({ type: "success", text: `${updated.name} fue actualizado correctamente.` });
@@ -82,30 +127,30 @@ export function EmployeesPage() {
       }
       closeForm();
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "No se pudo guardar el empleado" });
+      setMessage({ type: isEditConflict(error) ? "conflict" : "error", text: error instanceof Error ? error.message : "No se pudo guardar el empleado" });
     } finally {
       setIsSaving(false);
     }
   };
 
   /** Cambia entre activo, suspendido y baja sin eliminar información histórica. */
-  const changeStatus = async (employee: Employee, status: EmployeeStatus) => {
+  const changeStatus = async (employee: EmployeeDirectoryEntry, status: EmployeeStatus) => {
     if (!token || employee.status === status) return;
     setBusyEmployeeId(employee.id);
     setMessage(null);
     try {
-      const updated = await employeeService.changeStatus(token, employee.id, status);
+      const updated = await employeeService.update(token, employee.id, { status, expected: { status: employee.status } });
       setEmployees((current) => current.map((item) => item.id === updated.id ? updated : item));
       setMessage({ type: "success", text: `El estado de ${updated.name} se actualizó correctamente.` });
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "No se pudo actualizar el estado" });
+      setMessage({ type: isEditConflict(error) ? "conflict" : "error", text: error instanceof Error ? error.message : "No se pudo actualizar el estado" });
     } finally {
       setBusyEmployeeId(null);
     }
   };
 
   /** Solicita confirmación antes de eliminar definitivamente la cuenta. */
-  const deleteEmployee = async (employee: Employee) => {
+  const deleteEmployee = async (employee: EmployeeDirectoryEntry) => {
     if (!token) return;
     const confirmed = window.confirm(`¿Eliminar definitivamente la cuenta de ${employee.name}?\n\nEsta acción no equivale a dar de baja y no se puede deshacer.`);
     if (!confirmed) return;
@@ -131,11 +176,17 @@ export function EmployeesPage() {
       </div>
 
       {message && (
-        <div className={`page-message is-${message.type}`}>
-          <span role={message.type === "error" ? "alert" : "status"}>
-            <strong>{message.type === "error" ? "Error. " : "Listo. "}</strong>{message.text}
+        <div className={`page-message ${message.type === "success" ? "is-success" : "is-error"}`}>
+          <span
+            role={message.type === "success" ? "status" : "alert"}
+            ref={conflictNotice}
+            tabIndex={message.type === "conflict" ? -1 : undefined}
+          >
+            <strong>{message.type === "success" ? "Listo. " : "Error. "}</strong>{message.text}
           </span>
-          <button type="button" className="secondary-button" onClick={() => setMessage(null)}>Cerrar aviso</button>
+          {message.type === "conflict"
+            ? <button type="button" className="secondary-button" onClick={reloadAfterConflict} disabled={isSaving || isLoading}>Recargar directorio</button>
+            : <button type="button" className="secondary-button" onClick={() => setMessage(null)}>Cerrar aviso</button>}
         </div>
       )}
 
@@ -143,9 +194,9 @@ export function EmployeesPage() {
         <div className="employee-panel">
           <div className="employee-panel__header">
             <h2>{editingEmployee ? `Editar a ${editingEmployee.name}` : "Nuevo empleado"}</h2>
-            <button className="secondary-button" type="button" onClick={cancelForm} disabled={isSaving}>Cerrar</button>
+            <button className="secondary-button" type="button" onClick={cancelForm} disabled={isSaving || isLoading}>Cerrar</button>
           </div>
-          <EmployeeForm key={editingEmployee?.id ?? "new"} employee={editingEmployee ?? undefined} isSaving={isSaving} onCancel={cancelForm} onSubmit={saveEmployee} />
+          <EmployeeForm key={editingEmployee?.id ?? "new"} employee={editingEmployee ?? undefined} isSaving={isSaving || isLoading} onCancel={cancelForm} onSubmit={saveEmployee} />
         </div>
       ) : (
         <div className="employee-panel">

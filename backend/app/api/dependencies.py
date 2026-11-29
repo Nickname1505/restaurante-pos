@@ -40,13 +40,15 @@ def get_current_employee(
     return employee
 
 
-def require_permission(permission: str) -> Callable[..., Employee]:
+def require_permission(permission: str, *alternatives: str) -> Callable[..., Employee]:
     """Crea una dependencia reutilizable para proteger endpoints por ventana."""
     def permission_dependency(
         employee: Employee = Depends(get_current_employee),
     ) -> Employee:
         """Autoriza administradores o empleados que posean el permiso solicitado."""
-        if employee.role != "administrador" and permission not in employee.permissions:
+        if employee.role != "administrador" and not any(
+            name in employee.permissions for name in (permission, *alternatives)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="No tienes permiso para realizar esta acción",

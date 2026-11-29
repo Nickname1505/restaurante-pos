@@ -22,6 +22,15 @@ def create_category(client, headers, name):
     return result.json()
 
 
+def settle_visit(client, headers, visit):
+    checkout = f"/api/checkout/visits/{visit}"
+    bill = client.get(checkout + "/bill", headers=headers).json()
+    response = client.post(checkout + "/payment", headers=headers, json={
+        "request_id": str(uuid4()), "bill_version": bill["version"], "method": "tarjeta",
+    })
+    assert response.status_code == 200
+
+
 def test_open_and_resume_ticket_for_the_same_visit(client, db):
     _, worker, table_path = setup_table(client, db)
     waiter, _ = employee(db, permissions=["pedidos_comandas"])
@@ -29,7 +38,7 @@ def test_open_and_resume_ticket_for_the_same_visit(client, db):
     visit = open_visit(client, operations, table_path)
     assert client.get("/api/orders/visits", headers=operations).status_code == 403
     assert client.get("/api/orders/visits", headers=orders).json() == [
-        {"id": visit, "table_name": "Mesa 01", "zone_name": "Interior", "people": 2},
+        {"id": visit, "table_name": "Mesa 01", "zone_name": "Interior", "people": 2, "is_paid": False},
     ]
 
     target = f"/api/orders/visits/{visit}"
@@ -240,6 +249,10 @@ def test_send_keeps_one_kitchen_ticket_and_original_details(client, db):
     for state in ("en_preparacion", "lista"):
         assert client.patch(f'{feed}/{sent["id"]}/status', headers=kitchen, json={"status": state}).status_code == 200
     assert client.post(path + "/deliver", headers=operations).status_code == 204
+    unpaid = client.post(f"{table_path}/visits/{visit}/release", headers=operations)
+    assert unpaid.status_code == 409
+    assert unpaid.json()["detail"] == "Liquida la cuenta en Caja antes de liberar la mesa"
+    settle_visit(client, config, visit)
     assert client.post(f"{table_path}/visits/{visit}/release", headers=operations).status_code == 200
     assert client.patch(table_path, headers=config, json={"name": "Mesa 02"}).status_code == 200
     archived, = client.get(feed, headers=kitchen).json()
@@ -247,7 +260,9 @@ def test_send_keeps_one_kitchen_ticket_and_original_details(client, db):
     assert archived["sent_by"] == waiter.name
     assert archived["sent_table_name"] == "Mesa 01" and archived["sent_zone_name"] == "Interior"
     assert archived["kitchen_status"] == "entregada" and archived["visit_closed"] is True
-    assert archived["lines"] == [{"id": line["id"], "product_name": "Tacos", "quantity": 2, "note": "Sin cebolla"}]
+    assert archived["lines"] == [
+        {"id": line["id"], "product_name": "Tacos", "quantity": 2, "note": "Sin cebolla", "cancelled": False},
+    ]
     assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "orders.ticket_sent")) == 1
 
 
@@ -394,7 +409,7 @@ def test_salon_delivery_requires_ready_ticket_and_records_once(client, db):
     ready = salon_table()["ready_tickets"]
     assert [item["id"] for item in ready] == [first, second]
     assert ready[0] == {"id": first, "ready_at": ready_times[first], "lines": [
-        {"id": line_id, "product_name": "Tacos", "quantity": 2, "note": "Sin cebolla"},
+        {"id": line_id, "product_name": "Tacos", "quantity": 2, "note": "Sin cebolla", "cancelled": False},
     ]}
     simultaneous = Barrier(2, timeout=10)
 
@@ -417,6 +432,7 @@ def test_salon_delivery_requires_ready_ticket_and_records_once(client, db):
     ]
     assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "orders.ticket_delivered")) == 1
 
+    settle_visit(client, config, visit)
     assert client.post(release, headers=service).status_code == 409
     assert salon_table()["visit"]["id"] == visit
     second_delivery = f"/api/orders/tickets/{second}/deliver"

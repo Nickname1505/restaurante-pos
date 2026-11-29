@@ -6,7 +6,7 @@ import type { Product } from "../../services/productService";
 import type { OrderLine, OrderTicket } from "../../types/orders";
 import { formatMoney } from "../../utils/money";
 
-type EditableLine = Omit<OrderLine, "quantity"> & { quantity: string };
+type EditableLine = Omit<OrderLine, "quantity" | "cancelled"> & { quantity: string };
 
 function editable(lines: OrderLine[]): EditableLine[] {
   return lines.map((line) => ({ ...line, quantity: String(line.quantity) }));
@@ -16,10 +16,11 @@ function searchText(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-MX");
 }
 
-export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
+export function OrderDraft({ token, ticket, tableName, readOnly, onSaved, onReload }: {
   token: string;
   ticket: OrderTicket;
   tableName: string;
+  readOnly: boolean;
   onSaved: (ticket: OrderTicket) => void;
   onReload: () => void;
 }) {
@@ -44,13 +45,18 @@ export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
   const total = lines.reduce((sum, line) => sum + line.price_cents * Number(line.quantity), 0);
 
   useEffect(() => {
+    if (readOnly) return;
     const controller = new AbortController();
     orderService.products(token, controller.signal).then(
       (items) => { if (!controller.signal.aborted) setProducts(items); },
       (cause: Error) => { if (!controller.signal.aborted) setCatalogError(cause.message); },
     );
     return () => controller.abort();
-  }, [token, catalogReload]);
+  }, [token, catalogReload, readOnly]);
+
+  useEffect(() => {
+    if (readOnly) confirmation.current?.close();
+  }, [readOnly]);
 
   useEffect(() => {
     reportChanges?.(dirty || saving);
@@ -71,13 +77,14 @@ export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (readOnly) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     if (submitter?.value === "send") confirmation.current?.showModal();
     else void save(false);
   }
 
   async function save(dispatch: boolean) {
-    if ((!dirty && !dispatch) || saving) return;
+    if (readOnly || (!dirty && !dispatch) || saving) return;
     setSaving(true);
     setNotice("");
     setError("");
@@ -107,8 +114,8 @@ export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
     }
   }
 
-  return <div className="orders-capture">
-    <section className="orders-catalog" aria-labelledby="order-catalog-heading">
+  return <div className="orders-capture" data-read-only={readOnly}>
+    {!readOnly && <section className="orders-catalog" aria-labelledby="order-catalog-heading">
       <h4 id="order-catalog-heading">Agregar productos</h4>
       <search><label>Buscar por nombre o categoría<input type="search" value={filter}
         onChange={(event) => setFilter(event.target.value)} /></label></search>
@@ -126,10 +133,13 @@ export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
           <button type="button" disabled={saving || lines.length >= 100} aria-label={`Agregar ${product.name}`} onClick={() => addProduct(product)}>Agregar</button>
         </li>)}
       </ul>)}
-    </section>
+    </section>}
 
     <form className="orders-receipt" aria-labelledby="order-lines-heading" onSubmit={submit}>
       <h4 id="order-lines-heading">Partidas</h4>
+      {readOnly && <p className="orders-muted">
+        {dirty ? "Los cambios locales siguen visibles para consulta." : "Comanda de solo lectura."}
+      </p>}
       <fieldset disabled={saving}>
         {lines.length === 0 ? <p className="orders-muted">Agrega platillos para empezar la comanda.</p> :
           <ul className="orders-rows">
@@ -139,24 +149,24 @@ export function OrderDraft({ token, ticket, tableName, onSaved, onReload }: {
               </div>
               <div className="orders-line-controls">
                 <label>Cantidad<input type="number" min={1} max={99} step={1} required
-                  name={`quantity-${line.id}`} aria-label={`Cantidad de ${line.product_name}`} value={line.quantity}
+                  name={`quantity-${line.id}`} aria-label={`Cantidad de ${line.product_name}`} value={line.quantity} readOnly={readOnly}
                   onChange={(event) => editLine(line.id, { quantity: event.target.value })} /></label>
                 <label>Nota para cocina<textarea rows={2} maxLength={240} name={`note-${line.id}`}
-                  aria-label={`Nota para cocina de ${line.product_name}`} value={line.note}
+                  aria-label={`Nota para cocina de ${line.product_name}`} value={line.note} readOnly={readOnly}
                   onChange={(event) => editLine(line.id, { note: event.target.value })} /></label>
               </div>
-              <button type="button" aria-label={`Quitar ${line.product_name}`}
-                onClick={() => { setLines((current) => current.filter((item) => item.id !== line.id)); setNotice(`«${line.product_name}» quitado.`); }}>Quitar</button>
+              {!readOnly && <button type="button" aria-label={`Quitar ${line.product_name}`}
+                onClick={() => { setLines((current) => current.filter((item) => item.id !== line.id)); setNotice(`«${line.product_name}» quitado.`); }}>Quitar</button>}
             </li>)}
           </ul>}
         <div className="orders-total"><span>Total</span><strong className="orders-amount">{formatMoney(total)}</strong></div>
         <p className="orders-message" role="status">{notice}</p>
         <p className="orders-error orders-message" role="alert">{error}</p>
-        <div className="orders-actions">
+        {!readOnly && <div className="orders-actions">
           {conflict && <button type="button" onClick={() => { if (guard?.confirmDiscard() !== false) onReload(); }}>Recargar comanda</button>}
           <button type="submit" disabled={!dirty}>Guardar comanda</button>
           <button className="orders-primary" type="submit" value="send" disabled={lines.length === 0}>Enviar a cocina</button>
-        </div>
+        </div>}
         {saving && <p role="status" className="orders-muted">Procesando la comanda…</p>}
       </fieldset>
     </form>

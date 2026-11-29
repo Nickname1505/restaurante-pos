@@ -1,13 +1,13 @@
-import type { Employee, EmployeeStatus } from "../../types/auth";
+import type { EmployeeDirectoryEntry, EmployeeStatus } from "../../types/auth";
 import { roleLabels } from "../../types/auth";
 
 type EmployeeListProps = {
-  employees: Employee[];
+  employees: EmployeeDirectoryEntry[];
   currentEmployeeId: string;
   busyEmployeeId: string | null;
-  onEdit: (employee: Employee) => void;
-  onChangeStatus: (employee: Employee, status: EmployeeStatus) => Promise<void>;
-  onDelete: (employee: Employee) => Promise<void>;
+  onEdit: (employee: EmployeeDirectoryEntry) => void;
+  onChangeStatus: (employee: EmployeeDirectoryEntry, status: EmployeeStatus) => Promise<void>;
+  onDelete: (employee: EmployeeDirectoryEntry) => Promise<void>;
 };
 
 const statusLabels: Record<EmployeeStatus, string> = { activo: "Activo", suspendido: "Suspendido", baja: "Baja" };

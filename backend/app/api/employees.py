@@ -11,9 +11,10 @@ from app.core.employee_security import ADMIN_ROLE, lock_employee_writes, protect
 from app.core.security import create_pin_lookup, hash_pin
 from app.db.session import get_db
 from app.models.employee import Employee
-from app.schemas.employee import EmployeeCreate, EmployeeResponse, EmployeeUpdate
+from app.schemas.employee import EmployeeCreate, EmployeeDirectoryEntry, EmployeeEditSnapshot, EmployeeUpdate
 
 router = APIRouter(prefix="/employees", tags=["empleados"])
+EDIT_FIELD_LABELS = {"name": "nombre", "role": "rol", "permissions": "permisos", "status": "estado", "pin_revision": "PIN"}
 
 
 def _ensure_unique_name(db: Session, name: str, excluded_id: uuid.UUID | None = None) -> None:
@@ -37,7 +38,20 @@ def _commit_employee(db: Session) -> None:
         raise HTTPException(400, "Los datos del empleado no cumplen las restricciones de integridad") from None
 
 
-@router.get("", response_model=list[EmployeeResponse])
+def _check_edit_snapshot(employee: Employee, expected: EmployeeEditSnapshot) -> None:
+    conflicts = []
+    for field, previous in expected.model_dump(exclude_unset=True).items():
+        current = getattr(employee, field)
+        if field == "permissions":
+            current, previous = set(current), set(previous)
+        if current != previous:
+            conflicts.append(EDIT_FIELD_LABELS[field])
+    if conflicts:
+        fields = ", ".join(conflicts)
+        raise HTTPException(409, f"Otra sesión cambió estos datos: {fields}. Recarga el directorio y revisa los valores antes de volver a editar.")
+
+
+@router.get("", response_model=list[EmployeeDirectoryEntry])
 def list_employees(
     db: Session = Depends(get_db),
     _: Employee = Depends(require_permission("empleados")),
@@ -45,7 +59,7 @@ def list_employees(
     return list(db.scalars(select(Employee).order_by(Employee.name)).all())
 
 
-@router.post("", response_model=EmployeeResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=EmployeeDirectoryEntry, status_code=status.HTTP_201_CREATED)
 def create_employee(
     payload: EmployeeCreate, request: Request,
     db: Session = Depends(get_db),
@@ -75,7 +89,7 @@ def create_employee(
     return employee
 
 
-@router.patch("/{employee_id}", response_model=EmployeeResponse)
+@router.patch("/{employee_id}", response_model=EmployeeDirectoryEntry)
 def update_employee(
     employee_id: uuid.UUID, payload: EmployeeUpdate, request: Request,
     db: Session = Depends(get_db),
@@ -85,7 +99,7 @@ def update_employee(
     employee = db.get(Employee, employee_id, populate_existing=True)
     if employee is None:
         raise HTTPException(404, "Empleado no encontrado")
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude={"expected"})
     # Se aceptan rol/permisos idénticos reenviados por formularios existentes.
     privilege_change = (
         changes.get("role", employee.role) != employee.role
@@ -93,6 +107,8 @@ def update_employee(
     )
     if current_employee.role != ADMIN_ROLE and (employee.role == ADMIN_ROLE or privilege_change):
         raise HTTPException(403, "Solo un administrador puede editar cuentas administrativas, roles o permisos")
+    if payload.expected is not None:
+        _check_edit_snapshot(employee, payload.expected)
     protect_last_admin(db, employee, role=changes.get("role", employee.role),
                        status=changes.get("status", employee.status))
     if employee.id == current_employee.id and changes.get("status") in {"suspendido", "baja"}:
@@ -107,6 +123,7 @@ def update_employee(
             raise HTTPException(400, "Ese PIN ya está asignado a otro empleado")
         employee.pin_lookup = lookup
         employee.pin_hash = hash_pin(new_pin)
+        employee.pin_revision += 1
         security_changed = True
         record_audit(db, "employee.pin_changed", f"employees/{employee.id}",
                      employee_id=current_employee.id, request=request)

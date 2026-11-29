@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.models.orders import KitchenStatus
+from app.schemas.employee import PinMixin
 
 
 class OrderVisit(BaseModel):
@@ -12,6 +13,10 @@ class OrderVisit(BaseModel):
     table_name: str
     zone_name: str
     people: int
+
+
+class OrderVisitResponse(OrderVisit):
+    is_paid: bool
 
 
 class LineSettings(BaseModel):
@@ -35,11 +40,19 @@ class DraftUpdate(TicketVersion):
         return self
 
 
+class CancellationRequest(TicketVersion, PinMixin):
+    request_id: UUID
+    line_id: UUID | None = None
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
+    waste: Annotated[bool, Field(strict=True)]
+
+
 class LineResponse(LineSettings):
     model_config = ConfigDict(from_attributes=True)
 
     product_name: str
     price_cents: int
+    cancelled: bool
 
 
 class TicketResponse(BaseModel):
@@ -52,6 +65,7 @@ class TicketResponse(BaseModel):
     sent_at: datetime | None
     sent_by: str | None
     revision: int
+    cancelled_at: datetime | None
     lines: list[LineResponse]
     total_cents: int
 
@@ -63,6 +77,7 @@ class KitchenLine(BaseModel):
     product_name: str
     quantity: int
     note: str
+    cancelled: bool
 
 
 class KitchenTicket(BaseModel):
@@ -84,6 +99,14 @@ class KitchenTicket(BaseModel):
     delivered_by: str | None
 
 
+class KitchenQueuePage(BaseModel):
+    tickets: list[KitchenTicket]
+    total: int
+    page: int
+    page_size: int
+    page_count: int
+
+
 class ReadyTicket(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -103,3 +126,19 @@ class SalonTicket(BaseModel):
 
 class KitchenStatusUpdate(BaseModel):
     status: Literal["en_preparacion", "lista"]
+
+
+class CancellationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    ticket_id: UUID
+    table_name: str
+    zone_name: str
+    created_at: datetime
+    requested_by: str
+    authorized_by: str
+    reason: str
+    waste: bool
+    amount_cents: int
+    items: list[KitchenLine]

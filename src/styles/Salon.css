@@ -129,7 +129,8 @@
 }
 .salon-button:hover:not(:disabled) { background: var(--pos-active); }
 .salon-button:disabled { cursor: not-allowed; }
-.salon-detail > a.salon-button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.salon-table-links { display: grid; gap: 0.75rem; margin-block-end: 0.75rem; }
+.salon-table-links > a { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .salon-detail:focus-visible { outline: 2px solid var(--pos-primary); outline-offset: 3px; }
 .salon-detail p, .salon-detail h2 { margin: 0; }
 .salon-detail h2 { margin-block: 0.125rem 0.5rem; font-size: 1.5rem; line-height: 1.15; }
@@ -200,6 +201,8 @@
 .salon-order-ticket[data-kitchen-status="en_preparacion"] .salon-order-status { background: var(--pos-attention-surface); }
 .salon-order-ticket[data-kitchen-status="lista"] .salon-order-status { background: var(--pos-active); }
 .salon-order-ticket[data-kitchen-status="entregada"] .salon-order-status { color: var(--pos-muted); }
+.salon-order-ticket[data-kitchen-status="cancelada"] .salon-order-status { color: var(--pos-danger); background: var(--pos-danger-surface); }
+.salon-cancelled-item { text-decoration: line-through; }
 .salon-order-note { white-space: pre-wrap; }
 .salon-delivery-button { min-block-size: 3rem; background: var(--pos-attention-surface); }
 .salon-delivery-button[aria-disabled="true"] { cursor: default; opacity: 0.65; }

@@ -20,6 +20,7 @@ class Employee(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="activo", index=True)
     permissions: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pin_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
